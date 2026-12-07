@@ -1,0 +1,106 @@
+# Qwen-Image 2.1 on Ascend 910A
+
+在昇腾 910A 上跑 Qwen-Image 2.1 文生图的单机服务：一张卡一个进程，8 卡 8 进程，
+每个进程一个 HTTP 端口，直接对接 diffusers 的 `QwenImage21Pipeline`。
+
+这条路径是踩坑之后收敛出来的，不是把 diffusers 官方 demo 搬到 NPU 上：
+
+- **文本编码器放 CPU（fp32）**。fp16 权重 13 GB，和 20 GB 的 DiT 挤不进 32 GB HBM；
+  放主机内存还省掉每次请求 13 GB 的来回搬运。
+- **VAE 解码放 CPU（fp32）**。CANN 9.1 上 `aclnnUpsampleNearestExact2d` 没有二进制
+  （错误码 561000），NPU 解码不可用。解码是固定成本里最大的一块，线程数拉满。
+- **DiT 放 NPU（fp16）**。910A 的 `is_bf16_supported()` 是 False，fp16 是唯一正确选择。
+- **文本长度分桶（32/64/96/128）**。每种新文本长度都要重新编译一次算子图，
+  不分桶就会出现"同一个请求，第一次 220 秒、后面 34 秒"的假象。
+- **RoPE 用实数 cos/sin 重写**。diffusers 用 complex64 实现 Qwen-Image 2.1 的
+  旋转位置编码，昇腾没有 complex dtype，原始实现第一步就挂。见 `worker/rope_patch.py`。
+
+## 硬件与软件
+
+| 项 | 要求 |
+|---|---|
+| 卡 | 8 × Ascend 910A，单卡 32 GB HBM（`npu-smi` 会显示 `Ascend910B`，那是驱动族串，不是型号） |
+| 驱动/CANN | CANN 9.1.0（`/usr/local/Ascend/cann-9.1.0/set_env.sh`） |
+| Python | 3.10，PyTorch 2.8 + torch_npu 2.8 |
+| diffusers | 提供 `QwenImage21Pipeline` 与 `transformer_qwenimage21` 的版本（开发时 0.43） |
+| 主机内存 | ≥ 512 GB 更稳，8 个 worker 的 TE+VAE 都在内存里 |
+| 权重 | Qwen-Image 2.1，**本仓库不分发**，见下文获取方式 |
+
+## 快速开始
+
+```bash
+# 1) 准备权重（任选其一）
+#    huggingface-cli download Qwen/Qwen-Image-2.1 --local-dir ./Qwen-Image-2.1
+#    modelscope download --model Qwen/Qwen-Image-2.1 --local_dir ./Qwen-Image-2.1
+
+# 2) 装依赖
+python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
+source /usr/local/Ascend/cann-9.1.0/set_env.sh
+
+# 3) 起一个 worker（NPU 0，端口 18700）
+QWEN_GPU=0 QWEN_PORT_BASE=18700 QWEN_MODEL=./Qwen-Image-2.1 \
+  ./worker/serve-qwen-diffworker.sh
+
+# 4) 试一下
+curl -s http://127.0.0.1:18700/health
+curl -s -X POST http://127.0.0.1:18700/v1/images/generations \
+  -H 'Content-Type: application/json' \
+  -d '{"prompt":"一只橘猫趴在窗台上，午后阳光，浅景深","size":"1024x1024","num_inference_steps":40,"n":1}' \
+  | python3 -c 'import json,sys,base64;d=json.load(sys.stdin);open("out.png","wb").write(base64.b64decode(d["data"][0]["b64_json"]))'
+```
+
+8 卡一起起：
+
+```bash
+sudo ./deploy/install.sh            # 装 systemd 模板，按 NPU 数生成 worker@N
+sudo systemctl enable --now qwen-diffworker@{0..7}
+```
+
+或者用 `deploy/start-all.sh` 前台/后台拉起 N 个进程（不装 systemd 也能跑）。
+
+## 服务接口
+
+每个 worker 一个端口（默认 `QWEN_PORT_BASE + NPU*10`）：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/health` | `{"ready": true}`，所有文本桶编译完才返回 ready |
+| POST | `/v1/images/generations` | `{prompt, size, num_inference_steps, seed, n}` → `{data:[{b64_json}], inference_time_s, peak_memory_mb}` |
+
+细节见 [`docs/API.md`](docs/API.md)。**没有鉴权**，默认只该监听内网；
+对外请在前面加 nginx 或自己的网关（`deploy/nginx-workers.conf.example`）。
+
+## 性能（910A，8 卡）
+
+| 尺寸 / 步数 | 单请求耗时 | 峰值 HBM |
+|---|---|---|
+| 1024×1024 / 40 | 179 s | 15.4 GB |
+| 1536×1536 / 40 | 1005 s | ~26.4 GB（接近 32 GB 上限，不推荐） |
+| 8 并发 × 1024² / 40 | 平均 241 s | — |
+
+更多数据（CPU 线程调优、缓存策略、5 小时压测）见 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)。
+
+## 已知限制
+
+- **图像编辑不可用**。worker 有 `/v1/images/edits` 的方法名，但 910A + CANN 9.1 上
+  VAE 编码条件图会触发 `Conv2D / TransData bfloat16` 算子编译失败；改 fp32/fp16 会挂住。
+  文生图不受影响。
+- 尺寸会被对齐到 32 的倍数，`1080p` 实际是 1056；2K 尺寸极慢且接近显存上限。
+- 首次请求某个文本长度会编译算子图（几百毫秒到几分钟），`/health` 的 ready 只保证桶已编译。
+- 单个 worker 是单线程串行执行的，并发要靠多个 worker 进程。
+
+## 目录
+
+```
+worker/qwen_diffusers_worker.py   # HTTP 服务 + 模型加载 + 分桶预热
+worker/rope_patch.py              # complex RoPE -> 实数 cos/sin
+worker/serve-qwen-diffworker.sh   # 单卡启动脚本
+deploy/                           # systemd 模板、批量启动、nginx 示例
+docs/API.md                       # 请求/响应字段
+docs/BENCHMARKS.md                # 实测数据与调参记录
+```
+
+## 许可
+
+自有代码 Apache-2.0，见 `LICENSE`。上游 diffusers（Apache-2.0）、PyTorch/torch_npu、
+CANN（华为专有，需自行安装）、Qwen-Image 权重各自遵循其许可，见 `NOTICE`。

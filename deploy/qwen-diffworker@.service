@@ -1,0 +1,37 @@
+[Unit]
+Description=Qwen-Image 2.1 worker on NPU %i
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+# Points at wherever the repo was cloned / installed.
+WorkingDirectory=/opt/qwen-image
+Environment=QWEN_GPU=%i
+Environment=ACL_OP_COMPILER_CACHE_MODE=enable
+# Text lengths compiled up front: one graph per length, so keep this small.
+Environment=QWEN_BUCKETS=32,64,96,128
+Environment=QWEN_PREWARM=1
+Environment=QWEN_STEPS=40
+# DiT block cache (TaylorSeer). Set QWEN_CACHE=off for a bit-exact A/B.
+Environment=QWEN_CACHE=taylorseer
+Environment=QWEN_CACHE_INTERVAL=5
+Environment=QWEN_CACHE_SKIP_BEFORE=3
+Environment=QWEN_CACHE_ORDER=1
+Environment=QWEN_CACHE_THRESHOLD=0.05
+# 192 cores / 8 workers = 24; 48 measured better at full load (241 s vs 245 s
+# for 8-way, and 191 s vs 203 s for a single request).
+Environment=QWEN_CPU_THREADS=48
+# QWEN_PORT_BASE and QWEN_MODEL live here so a re-clone does not touch the unit.
+EnvironmentFile=-/etc/qwen-worker/worker.env
+ExecStart=/bin/bash /opt/qwen-image/worker/serve-qwen-diffworker.sh
+Restart=always
+RestartSec=20
+TimeoutStopSec=120
+KillMode=control-group
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

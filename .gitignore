@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+*.pyo
+venv/
+.venv/
+logs/
+outputs/
+*.png
+*.jpg
+*.jpeg
+*.webp
+# model weights are never committed
+Qwen-Image-2.1/
+*.safetensors
+*.bin
+*.pt

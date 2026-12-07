@@ -1,0 +1,14 @@
+Qwen-Image 2.1 on Ascend 910A
+Copyright the contributors
+
+This product includes software developed by third parties:
+
+- diffusers (Apache-2.0) — QwenImage21Pipeline and the transformer module this
+  repo patches at runtime.
+- PyTorch (BSD-3-Clause) and torch_npu (BSD-3-Clause).
+- FastAPI / uvicorn / pydantic (MIT / BSD).
+- Huawei CANN and the Ascend driver stack — proprietary, installed separately
+  by the user; not redistributed here.
+- Qwen-Image 2.1 model weights — distributed by the Qwen team under their model
+  license; not bundled here. Downloading and using the weights is governed by
+  that license, not by this repository's Apache-2.0 license.
