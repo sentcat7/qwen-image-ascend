@@ -29,7 +29,7 @@
 ## 快速开始
 
 ```bash
-# 1) 准备权重（任选其一）
+# 1) 准备权重（任选其一；worker 用 local_files_only 加载，运行时不会联网下载）
 #    huggingface-cli download Qwen/Qwen-Image-2.1 --local-dir ./Qwen-Image-2.1
 #    modelscope download --model Qwen/Qwen-Image-2.1 --local_dir ./Qwen-Image-2.1
 
@@ -67,8 +67,8 @@ sudo systemctl enable --now qwen-diffworker@{0..7}
 | GET | `/health` | `{"ready": true}`，所有文本桶编译完才返回 ready |
 | POST | `/v1/images/generations` | `{prompt, size, num_inference_steps, seed, n}` → `{data:[{b64_json}], inference_time_s, peak_memory_mb}` |
 
-细节见 [`docs/API.md`](docs/API.md)。**没有鉴权**，默认只该监听内网；
-对外请在前面加 nginx 或自己的网关（`deploy/nginx-workers.conf.example`）。
+细节见 [`docs/API.md`](docs/API.md)。**没有鉴权**，默认监听 `0.0.0.0`（用 `QWEN_BIND=127.0.0.1`
+可只开本机）；对外请在前面加 nginx 或自己的网关（`deploy/nginx-workers.conf.example`）。
 
 ## 性能（910A，8 卡）
 
@@ -85,7 +85,7 @@ sudo systemctl enable --now qwen-diffworker@{0..7}
 - **图像编辑不可用**。worker 有 `/v1/images/edits` 的方法名，但 910A + CANN 9.1 上
   VAE 编码条件图会触发 `Conv2D / TransData bfloat16` 算子编译失败；改 fp32/fp16 会挂住。
   文生图不受影响。
-- 尺寸会被对齐到 32 的倍数，`1080p` 实际是 1056；2K 尺寸极慢且接近显存上限。
+- 宽高**必须是 16 的倍数**，否则请求直接 400（没有自动对齐）；2K 尺寸极慢且接近显存上限。
 - 首次请求某个文本长度会编译算子图（几百毫秒到几分钟），`/health` 的 ready 只保证桶已编译。
 - 单个 worker 是单线程串行执行的，并发要靠多个 worker 进程。
 
@@ -100,7 +100,28 @@ docs/API.md                       # 请求/响应字段
 docs/BENCHMARKS.md                # 实测数据与调参记录
 ```
 
+## 常见问题
+
+**启动就退出，日志里是 `OSError` / 找不到 `model_index.json`**
+权重路径不对。`QWEN_MODEL` 必须是本地目录（加载用 `local_files_only=True`），
+不接受仓库 id 现场下载。先 `ls $QWEN_MODEL/model_index.json` 确认。
+
+**`/health` 一直 `{"ready": false}`**
+桶还在编译，首次启动每个文本桶都要编译一次；`error` 字段（如果有）是失败原因。
+
+**请求 400：width and height must be multiples of 16**
+尺寸是严格校验的，不会自动对齐。1024x1024、1344x768、768x1344 都可以。
+
+**8 卡同时跑很慢**
+检查 `QWEN_CPU_THREADS`：8 个 worker 各开 192 线程会把 192 核压满，
+48 是实测的折中值（见 `docs/BENCHMARKS.md`）。
+
+**重启后第一个请求特别慢**
+算子编译缓存没了。确认 `ACL_OP_COMPILER_CACHE_MODE=enable` 且缓存目录可写。
+
 ## 许可
+
+本项目是第三方部署集成，与阿里云/通义千问官方无关。
 
 自有代码 Apache-2.0，见 `LICENSE`。上游 diffusers（Apache-2.0）、PyTorch/torch_npu、
 CANN（华为专有，需自行安装）、Qwen-Image 权重各自遵循其许可，见 `NOTICE`。

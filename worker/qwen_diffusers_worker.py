@@ -1,12 +1,14 @@
-"""Qwen-Image Diffusers worker: one NPU per process, drop-in for the gateway.
+"""Qwen-Image Diffusers worker: one NPU per process, one HTTP port per process.
 
-Contract the gateway expects (see gateway-v2.py):
-  GET  /health                     -> {"ready": bool}
+HTTP contract:
+  GET  /health                     -> {"ready": bool, "error": str|None}
   POST /v1/images/generations      -> {"data": [{"b64_json": ...}],
                                        "inference_time_s": float,
-                                       "peak_memory_mb": float}
+                                       "peak_memory_mb": float,
+                                       "phase_s": {...}, "text_tokens": int,
+                                       "text_bucket": int}
 
-Placement, all measured on c60a-0002:
+Placement (measured on 8 x Ascend 910A, 32 GB per card):
 
 * Text encoder fp32 on the host CPU. The encoder is 13 GB in fp16, so putting it
   on the card next to a 20 GB DiT does not fit; keeping it in host RAM also
@@ -25,9 +27,10 @@ attention and the RoPE positions of the real tokens identical to the unpadded
 case; only the target block's frame position moves.
 
 Config via environment:
-  QWEN_GPU            NPU index (default 7)
+  QWEN_GPU            NPU index (default 0)
   QWEN_PORT           listen port (default 18607)
-  QWEN_BUCKETS        comma separated text lengths (default 64,128,256,512)
+  QWEN_BIND           listen address (default 0.0.0.0; set 127.0.0.1 behind a proxy)
+  QWEN_BUCKETS        comma separated text lengths (default 32,64,96,128)
   QWEN_PREWARM        1 to compile every bucket at startup (default 1)
   QWEN_STEPS          default inference steps (default 40)
   QWEN_CPU_THREADS    VAE/encode threads (default: all cores)
@@ -48,8 +51,9 @@ from pydantic import BaseModel, Field
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rope_patch import patch_real_rope  # noqa: E402
 
-NPU = int(os.environ.get("QWEN_GPU", "7"))
+NPU = int(os.environ.get("QWEN_GPU", "0"))
 PORT = int(os.environ.get("QWEN_PORT", "18607"))
+BIND = os.environ.get("QWEN_BIND", "0.0.0.0")
 BUCKETS = [int(b) for b in os.environ.get("QWEN_BUCKETS", "32,64,96,128").split(",") if b]
 PREWARM = os.environ.get("QWEN_PREWARM", "1") == "1"
 DEFAULT_STEPS = int(os.environ.get("QWEN_STEPS", "40"))
@@ -324,5 +328,5 @@ if __name__ == "__main__":
         threading.Thread(target=prewarm, daemon=True).start()
     else:
         _ready = True
-    uvicorn.run(app, host="0.0.0.0", port=PORT, log_level="warning")
+    uvicorn.run(app, host=BIND, port=PORT, log_level="warning")
 

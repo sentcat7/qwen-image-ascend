@@ -1,6 +1,6 @@
 # 实测数据（910A，8 卡）
 
-所有数字来自 `bms-c60a-0002`：8 × Ascend 910A，32 GB HBM/卡，192 核，754 GB 内存，
+所有数字来自一台 8 × Ascend 910A 主机：32 GB HBM/卡，192 核，754 GB 内存，
 CANN 9.1.0，生产配置（TE fp32 CPU、DiT fp16 NPU、VAE fp32 CPU、分桶 32/64/96/128）。
 
 ## 单请求
@@ -33,7 +33,7 @@ CANN 9.1.0，生产配置（TE fp32 CPU、DiT fp16 NPU、VAE fp32 CPU、分桶 3
 ## 5 小时压测
 
 8 并发、1024²/40、TaylorSeer 缓存，连续跑 4.87 小时：
-吞吐稳定，HBM 无持续增长（见内部记录的 `qwen-image-soak-2026-12-07.md`）。
+吞吐稳定，HBM 无持续增长。
 
 ## 尺寸放大代价
 

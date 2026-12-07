@@ -1,6 +1,7 @@
 # Worker API
 
-一个 worker 一个 NPU、一个端口、串行处理请求。没有鉴权，不要直接暴露到公网。
+一个 worker 一个 NPU、一个端口、串行处理请求。默认监听 `0.0.0.0`（`QWEN_BIND` 可改），
+**没有鉴权**，不要直接暴露到公网；前面套 nginx 或自己的网关。
 
 ## GET /health
 
@@ -26,7 +27,7 @@ curl -s -X POST http://127.0.0.1:18700/v1/images/generations \
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `prompt` | string | 必填 |
-| `size` | string | `"{宽}x{高}"`，宽高会被向下对齐到 32 的倍数；未传时默认 1024x1024 |
+| `size` | string | `"{宽}x{高}"`，宽高**必须是 16 的倍数**，否则 400；未传时默认 1024x1024 |
 | `num_inference_steps` | int | 未传时用 `QWEN_STEPS`（默认 40） |
 | `seed` | int | 可选；不传则每次随机 |
 | `n` | int | 只支持 1（每个 worker 串行，批量靠多进程） |
@@ -37,7 +38,10 @@ curl -s -X POST http://127.0.0.1:18700/v1/images/generations \
 {
   "data": [{"b64_json": "iVBORw0KGgo..."}],
   "inference_time_s": 179.0,
-  "peak_memory_mb": 15400.0
+  "peak_memory_mb": 15400.0,
+  "phase_s": {"encode": 6.1, "denoise": 90.4, "decode": 72.3},
+  "text_tokens": 18,
+  "text_bucket": 32
 }
 ```
 

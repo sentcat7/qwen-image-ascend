@@ -10,7 +10,7 @@ source /usr/local/Ascend/cann-9.1.0/set_env.sh 2>/dev/null
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 export QWEN_GPU=${QWEN_GPU:-0}
-export QWEN_PORT_BASE=${QWEN_PORT_BASE:-18600}
+export QWEN_PORT_BASE=${QWEN_PORT_BASE:-18700}
 export QWEN_PORT=$((QWEN_PORT_BASE + QWEN_GPU * 10))
 export QWEN_MODEL=${QWEN_MODEL:-Qwen-Image-2.1}
 export QWEN_BUCKETS=${QWEN_BUCKETS:-32,64,96,128}
