@@ -9,7 +9,8 @@ set -eu
 INSTALL_DIR=${INSTALL_DIR:-/opt/qwen-image}
 PORT_BASE=${PORT_BASE:-18700}
 MODEL=${MODEL:-$INSTALL_DIR/Qwen-Image-2.1}
-NPUS=${NPUS:-$(npu-smi info -l 2>/dev/null | grep -c '^NPU ID' || echo 8)}
+detect_npus() { local n; n=$(npu-smi info -l 2>/dev/null | grep -c '^NPU ID' || true); if [ "${n:-0}" -ge 1 ]; then echo "$n"; else echo 8; fi; }
+NPUS=${NPUS:-$(detect_npus)}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(dirname "$HERE")
 
