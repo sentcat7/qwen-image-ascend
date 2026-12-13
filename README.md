@@ -12,10 +12,9 @@
 
 ---
 
-在昇腾 910A 上跑 Qwen-Image 2.1 文生图的单机服务：一张卡一个进程，8 卡 8 进程，
-每个进程一个 HTTP 端口，直接对接 diffusers 的 `QwenImage21Pipeline`。
+本仓库整理 Qwen-Image 2.1 在昇腾 910A 上的文生图适配与运行方法，基于 diffusers 的 `QwenImage21Pipeline`，重点记录精度选择、算子兼容、显存占用和编译缓存等问题。
 
-这条路径是踩坑之后收敛出来的，不是把 diffusers 官方 demo 搬到 NPU 上：
+以下是这条适配路径的主要处理：
 
 - **文本编码器放 CPU（fp32）**。fp16 权重 13 GB，和 20 GB 的 DiT 挤不进 32 GB HBM；
   放主机内存还省掉每次请求 13 GB 的来回搬运。
