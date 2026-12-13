@@ -1,13 +1,11 @@
-# Verify the torch/torch_npu pair against your CANN version before pinning:
-#   910A + CANN 9.1.0 was tested with torch 2.8.0 / torch_npu 2.8.0 / Python 3.10.
-#
-# torch is installed by the Ascend image or from the Huawei wheel index; it is
-# not installed from PyPI here.
-diffusers>=0.43
-transformers>=4.56
-accelerate>=1.10
-safetensors>=0.4
-pillow>=10
-fastapi>=0.115
-uvicorn>=0.32
-pydantic>=2.9
+# Tested live algorithm environment: Python 3.11.16, CANN 9.1.0.
+# Install matching vendor wheels separately: torch==2.7.1, torch_npu==2.7.1.post8.
+# Do not silently replace a working Ascend torch installation with PyPI torch.
+diffusers==0.43.0
+transformers==5.17.0
+accelerate==1.15.0
+safetensors==0.8.0
+pillow==12.3.0
+fastapi==0.165.0
+uvicorn==0.55.0
+pydantic==2.14.4

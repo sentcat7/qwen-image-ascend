@@ -1,6 +1,6 @@
 # Worker API
 
-一个 worker 一个 NPU、一个端口、串行处理请求。默认监听 `0.0.0.0`（`QWEN_BIND` 可改），
+一个 worker 可用单卡（TE CPU）或双卡（独立TE NPU），串行处理请求。默认监听 `127.0.0.1`（`QWEN_BIND` 可改），
 **没有鉴权**，不要直接暴露到公网；前面套 nginx 或自己的网关。
 
 ## GET /health
@@ -27,7 +27,7 @@ curl -s -X POST http://127.0.0.1:18700/v1/images/generations \
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `prompt` | string | 必填 |
-| `size` | string | `"{宽}x{高}"`，宽高**必须是 16 的倍数**，否则 400；未传时默认 1024x1024 |
+| `size` | string | `"{宽}x{高}"`，宽高**必须是正的 32 的倍数**，否则 400；未传时默认 1024x1024 |
 | `num_inference_steps` | int | 未传时用 `QWEN_STEPS`（默认 40） |
 | `seed` | int | 可选；不传则每次随机 |
 | `n` | int | 只支持 1（每个 worker 串行，批量靠多进程） |
@@ -47,6 +47,12 @@ curl -s -X POST http://127.0.0.1:18700/v1/images/generations \
 
 - `b64_json` 是 PNG 的 base64，不是 URL；没有任务队列，请求返回即完成。
 - `peak_memory_mb` 来自 NPU 侧采样，个别尺寸会是 0.0，用 `npu-smi` 复核。
+
+## 参考图编辑
+
+同一个生成端点增加 `image`（base64字符串或1–5项数组）和可选 `condition_resolution`。单参考默认1024，多参考默认512；仅512/1024合法，多参考1024返回400。`output_resolution`是兼容旧调用方的条件尺寸别名，不是输出size。输出仍由size指定。
+
+响应增加mode=edit、condition_images、condition_resolution；phase_s.edit仅整段耗时，没有TE/VAE细分。参考图会转RGB且按面积预算缩放，不能保证原始高分辨率细节。裸worker没有网站层的完整上传保护，不可信输入需调用方限制字节/像素/动画并做EXIF转正。
 
 ## 错误
 

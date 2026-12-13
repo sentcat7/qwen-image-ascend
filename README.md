@@ -14,12 +14,11 @@
 
 ---
 
-本仓库整理 Qwen-Image 2.1 在昇腾 910A 上的文生图适配与运行方法，基于 diffusers 的 `QwenImage21Pipeline`，重点记录精度选择、算子兼容、显存占用和编译缓存等问题。
+本仓库整理 Qwen-Image 2.1 在昇腾 910A 上的文生图及参考图编辑适配与运行方法，基于 diffusers 的 `QwenImage21Pipeline`，重点记录精度选择、算子兼容、显存占用和编译缓存等问题。
 
 以下是这条适配路径的主要处理：
 
-- **文本编码器放 CPU（fp32）**。fp16 权重 13 GB，和 20 GB 的 DiT 挤不进 32 GB HBM；
-  放主机内存还省掉每次请求 13 GB 的来回搬运。
+- **编码器可选独立 NPU（fp16）**。设置 `QWEN_GPU_TE` 将文本/视觉编码器放到另一张卡；不设置则回退 CPU fp32。VAE 始终留在 CPU fp32。
 - **VAE 解码放 CPU（fp32）**。CANN 9.1 上 `aclnnUpsampleNearestExact2d` 没有二进制
   （错误码 561000），NPU 解码不可用。解码是固定成本里最大的一块，线程数拉满。
 - **DiT 放 NPU（fp16）**。910A 的 `is_bf16_supported()` 是 False，fp16 是唯一正确选择。
@@ -34,8 +33,8 @@
 |---|---|
 | 卡 | 8 × Ascend 910A，单卡 32 GB HBM（`npu-smi` 会显示 `Ascend910B`，那是驱动族串，不是型号） |
 | 驱动/CANN | CANN 9.1.0（`/usr/local/Ascend/cann-9.1.0/set_env.sh`） |
-| Python | 3.10，PyTorch 2.8 + torch_npu 2.8 |
-| diffusers | 提供 `QwenImage21Pipeline` 与 `transformer_qwenimage21` 的版本（开发时 0.43） |
+| Python | 本次同步核验为 3.11.16，PyTorch 2.7.1 + torch_npu 2.7.1.post8 |
+| diffusers | 0.43.0；安装后运行 `python tools/verify_dependencies.py` 校验实际算法文件，见 [环境锁定](docs/ENVIRONMENT.md) |
 | 主机内存 | ≥ 512 GB 更稳，8 个 worker 的 TE+VAE 都在内存里 |
 | 权重 | Qwen-Image 2.1，**本仓库不分发**，见下文获取方式 |
 
@@ -50,7 +49,7 @@
 python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
 source /usr/local/Ascend/cann-9.1.0/set_env.sh
 
-# 3) 起一个 worker（NPU 0，端口 18700）
+# 3) 单卡回退：DiT在NPU0，编码器在CPU；双卡时额外设置QWEN_GPU_TE=1
 QWEN_GPU=0 QWEN_PORT_BASE=18700 QWEN_MODEL=./Qwen-Image-2.1 \
   ./worker/serve-qwen-diffworker.sh
 
@@ -80,10 +79,10 @@ sudo systemctl enable --now qwen-diffworker@{0..7}
 | GET | `/health` | `{"ready": true}`，所有文本桶编译完才返回 ready |
 | POST | `/v1/images/generations` | `{prompt, size, num_inference_steps, seed, n}` → `{data:[{b64_json}], inference_time_s, peak_memory_mb}` |
 
-细节见 [`docs/API.md`](docs/API.md)。**没有鉴权**，默认监听 `0.0.0.0`（用 `QWEN_BIND=127.0.0.1`
+细节见 [`docs/API.md`](docs/API.md)。**没有鉴权**，默认监听 `127.0.0.1`（用 `QWEN_BIND`
 可只开本机）；对外请在前面加 nginx 或自己的网关（`deploy/nginx-workers.conf.example`）。
 
-## 性能（910A，8 卡）
+## 历史单卡性能（不能与当前双卡配置混用）
 
 | 尺寸 / 步数 | 单请求耗时 | 峰值 HBM |
 |---|---|---|
@@ -91,14 +90,14 @@ sudo systemctl enable --now qwen-diffworker@{0..7}
 | 1536×1536 / 40 | 1005 s | ~26.4 GB（接近 32 GB 上限，不推荐） |
 | 8 并发 × 1024² / 40 | 平均 241 s | — |
 
+当前双卡编辑数据及冷编译长尾见 [同步说明](docs/LIVE_SYNC.md)。以下历史表保留原测试配置；不能作为新双卡版本的SLA。
+
 更多数据（CPU 线程调优、缓存策略、5 小时压测）见 [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)。
 
 ## 已知限制
 
-- **图像编辑不可用**。worker 有 `/v1/images/edits` 的方法名，但 910A + CANN 9.1 上
-  VAE 编码条件图会触发 `Conv2D / TransData bfloat16` 算子编译失败；改 fp32/fp16 会挂住。
-  文生图不受影响。
-- 宽高**必须是 16 的倍数**，否则请求直接 400（没有自动对齐）；2K 尺寸极慢且接近显存上限。
+- 支持 `/v1/images/generations` 的 `image`（1–5张base64参考图）；单图条件编码512或1024，多图只能512。双卡路径已有生成证据，单卡编辑回退未在本次重新实机验收。
+- 输出宽高必须为正的32倍数；此版本不声称任意大输出安全。上传必须置于可信网络，独立worker不是完整文件安全网关。
 - 首次请求某个文本长度会编译算子图（几百毫秒到几分钟），`/health` 的 ready 只保证桶已编译。
 - 单个 worker 是单线程串行执行的，并发要靠多个 worker 进程。
 
@@ -122,7 +121,7 @@ docs/BENCHMARKS.md                # 实测数据与调参记录
 **`/health` 一直 `{"ready": false}`**
 桶还在编译，首次启动每个文本桶都要编译一次；`error` 字段（如果有）是失败原因。
 
-**请求 400：width and height must be multiples of 16**
+**请求 400：width and height must be positive multiples of 32**
 尺寸是严格校验的，不会自动对齐。1024x1024、1344x768、768x1344 都可以。
 
 **8 卡同时跑很慢**
