@@ -12,6 +12,10 @@
 - 邮箱：[sentcat@163.com](mailto:sentcat@163.com)
 - 使用问题和 Bug 可以直接提 Issue，记得附上环境信息和脱敏日志，不要上传密码、密钥或客户素材。
 
+## 相关项目
+
+- [minimax-h3-ascend](https://github.com/sentcat7/minimax-h3-ascend)：MiniMax-H3 在昇腾 910A 上的视频生成适配与部署。
+
 ---
 
 本仓库整理 Qwen-Image 2.1 在昇腾 910A 上的文生图及参考图编辑适配与运行方法，基于 diffusers 的 `QwenImage21Pipeline`，重点记录精度选择、算子兼容、显存占用和编译缓存等问题。
