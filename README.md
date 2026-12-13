@@ -1,6 +1,6 @@
 # Qwen-Image 2.1 on Ascend 910A
 
-已部署到在线测试站：[infra.starblooming.cn](https://infra.starblooming.cn/)，**试用至 2026 年 12 月 31 日**。访问需登录；测试服务的可用能力与限制以网站说明为准，在线部署配置可能与本仓库不同。
+已部署到在线测试站：[infra.starblooming.cn](https://infra.starblooming.cn/)，**试用至 2026 年 12 月 31 日**。
 
 ## 写在前面
 
