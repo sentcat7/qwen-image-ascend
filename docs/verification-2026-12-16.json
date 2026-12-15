@@ -1,0 +1,70 @@
+{
+  "started_at": "2026-12-16T00:31:37+0800",
+  "health": {
+    "ready": true,
+    "mode": "dual_card",
+    "dit_npu": 6,
+    "te_npu": "7",
+    "edit_support": true,
+    "max_reference_images": 5,
+    "supported_condition_resolutions": [
+      512,
+      1024
+    ]
+  },
+  "t2i": {
+    "file": "clean-t2i-1024x1024.png",
+    "bytes": 1371284,
+    "sha256": "0a81c5e01fe15af6d31def86eb204a94c204b930946b5711bb8a81076b17b192",
+    "actual_size": [
+      1024,
+      1024
+    ],
+    "format": "PNG",
+    "inference_time_s": 105.37,
+    "peak_memory_mb": 19538.3,
+    "mode": "t2i",
+    "condition_resolution": null,
+    "phase_s": {
+      "probe": 0.0,
+      "encode": 0.15,
+      "cast": 0.0,
+      "denoise": 42.13,
+      "decode": 62.3
+    },
+    "text_tokens": 33,
+    "text_bucket": 64,
+    "http_status": 200,
+    "wall_s": 105.39
+  },
+  "edit": {
+    "file": "clean-edit-768x768.png",
+    "bytes": 468688,
+    "sha256": "7cab745c9e2c20cf6ff13fc4036e8969445dd47352f85d42be3206fea07a2523",
+    "actual_size": [
+      768,
+      768
+    ],
+    "format": "PNG",
+    "inference_time_s": 741.82,
+    "peak_memory_mb": 17838.0,
+    "mode": "edit",
+    "condition_resolution": 512,
+    "phase_s": {
+      "edit": 741.82
+    },
+    "text_tokens": null,
+    "text_bucket": null,
+    "http_status": 200,
+    "wall_s": 742.13,
+    "reference": {
+      "file": "reference-1024x768.png",
+      "sha256": "95c2d907e847f681f2df4595e21f6c1958e68e9f34f4491be4bd36757f945b02",
+      "size": [
+        1024,
+        768
+      ]
+    }
+  },
+  "finished_at": "2026-12-16T00:48:55+0800"
+}
