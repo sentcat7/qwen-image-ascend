@@ -1,6 +1,6 @@
 # 可复现算法依赖
 
-本次只读核验Python3.11.16、torch2.7.1、torch_npu2.7.1.post8、CANN9.1.0。Ascend驱动/torch vendor wheels需按硬件自行安装，本仓库不分发驱动或权重。
+本次只读核验Python3.11.16、torch2.7.1、torch_npu2.7.1.post8、CANN9.1.0。Ascend驱动/torch vendor wheels需按硬件自行安装，本仓库不分发驱动或权重。`requirements.txt`除模型库外也固定了 Ascend/CANN 运行时需要的 attrs、decorator、numpy、psutil、scipy 和 torchvision（干净虚拟环境缺少这些会在 `torch.npu.set_device` 时初始化失败）。
 
 requirements.txt锁定核验环境的Python包版本。diffusers==0.43.0发行wheel SHA256：8afb8ff1b09d693854de0412d8bdc94fc9e6e6e4efefb2386c616f64a4dc9ac6。核验时安装树所有有RECORD哈希的py均匹配，重新下载wheel内pipeline/transformer/VAE三个文件也一致，无需复制私人fork源码。精确文件SHA由tools/verify_dependencies.py列出并校验。
 

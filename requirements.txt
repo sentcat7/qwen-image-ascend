@@ -1,6 +1,14 @@
 # Tested live algorithm environment: Python 3.11.16, CANN 9.1.0.
 # Install matching vendor wheels separately: torch==2.7.1, torch_npu==2.7.1.post8.
 # Do not silently replace a working Ascend torch installation with PyPI torch.
+# Required by the Ascend 910A torch_npu/CANN runtime and model pipeline.
+attrs==26.1.0
+decorator==5.3.1
+numpy==1.26.4
+psutil==7.2.2
+scipy==1.17.1
+torchvision==0.22.1
+
 diffusers==0.43.0
 transformers==5.17.0
 accelerate==1.15.0
