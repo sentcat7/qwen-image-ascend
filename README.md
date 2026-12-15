@@ -30,6 +30,7 @@
   不分桶就会出现"同一个请求，第一次 220 秒、后面 34 秒"的假象。
 - **RoPE 用实数 cos/sin 重写**。diffusers 用 complex64 实现 Qwen-Image 2.1 的
   旋转位置编码，昇腾没有 complex dtype，原始实现第一步就挂。见 `worker/rope_patch.py`。
+- **SDPA 改用分块注意力**。CANN 9.1 上部分 SDPA 调用会报 `can not cast format when output is input`，且大注意力矩阵容易占用过多显存；`worker/sdpa_patch.py` 在加载模型前将其替换为分块实现。
 
 ## 硬件与软件
 

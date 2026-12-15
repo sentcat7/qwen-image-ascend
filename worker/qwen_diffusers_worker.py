@@ -19,6 +19,7 @@ from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rope_patch import patch_real_rope  # noqa: E402
+from sdpa_patch import patch_chunked_sdpa  # noqa: E402
 
 NPU = int(os.environ.get("QWEN_GPU", "0"))
 _TE_GPU = os.environ.get("QWEN_GPU_TE", "").strip()
@@ -37,6 +38,7 @@ CACHE_ORDER = int(os.environ.get("QWEN_CACHE_ORDER", "1"))
 torch.set_num_threads(NTHREADS)
 torch.npu.set_device(NPU)
 patch_real_rope()
+patch_chunked_sdpa()
 from diffusers import QwenImage21Pipeline  # noqa: E402
 
 dev = torch.device(f"npu:{NPU}")
