@@ -20,7 +20,6 @@ Environment=QWEN_CACHE=taylorseer
 Environment=QWEN_CACHE_INTERVAL=5
 Environment=QWEN_CACHE_SKIP_BEFORE=3
 Environment=QWEN_CACHE_ORDER=1
-Environment=QWEN_CACHE_THRESHOLD=0.05
 # 192 cores / 8 workers = 24; 48 measured better at full load (241 s vs 245 s
 # for 8-way, and 191 s vs 203 s for a single request).
 Environment=QWEN_CPU_THREADS=48
