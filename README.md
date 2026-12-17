@@ -36,7 +36,7 @@
 
 | 项 | 要求 |
 |---|---|
-| 卡 | 8 × Ascend 910A，单卡 32 GB HBM（`npu-smi` 会显示 `Ascend910B`，那是驱动族串，不是型号） |
+| 卡 | 8 × Ascend 910A 宿主机，单卡 32 GB HBM（`npu-smi` 会显示 `Ascend910B`，那是驱动族串，不是型号）；本次验收使用双卡实例（1 卡 DiT + 1 卡文本/视觉编码器，VAE 在 CPU） |
 | 驱动/CANN | CANN 9.1.0（`/usr/local/Ascend/cann-9.1.0/set_env.sh`） |
 | Python | 本次同步核验为 3.11.16，PyTorch 2.7.1 + torch_npu 2.7.1.post8 |
 | diffusers | 0.43.0；安装后运行 `python tools/verify_dependencies.py` 校验实际算法文件，见 [环境锁定](docs/ENVIRONMENT.md) |
@@ -52,12 +52,14 @@
 #    huggingface-cli download Qwen/Qwen-Image-2.1 --local-dir ./Qwen-Image-2.1
 #    modelscope download --model Qwen/Qwen-Image-2.1 --local_dir ./Qwen-Image-2.1
 
-# 2) 装依赖
-python3 -m venv venv && ./venv/bin/pip install -r requirements.txt
+# 2) 装依赖（先装与 CANN 匹配的 Ascend PyTorch wheels）
+python3 -m venv venv
+./venv/bin/pip install torch==2.7.1 torch_npu==2.7.1.post8
+./venv/bin/pip install -r requirements.txt
 source /usr/local/Ascend/cann-9.1.0/set_env.sh
 
-# 3) 单卡回退：DiT在NPU0，编码器在CPU；双卡时额外设置QWEN_GPU_TE=1
-QWEN_GPU=0 QWEN_PORT_BASE=18700 QWEN_MODEL=./Qwen-Image-2.1 \
+# 3) 双卡启动：DiT 在 NPU0，文本/视觉编码器在 NPU1；单卡回退时需显式设置 QWEN_GPU_TE=""
+QWEN_GPU=0 QWEN_GPU_TE=1 QWEN_PORT_BASE=18700 QWEN_MODEL=./Qwen-Image-2.1 \
   ./worker/serve-qwen-diffworker.sh
 
 # 4) 试一下

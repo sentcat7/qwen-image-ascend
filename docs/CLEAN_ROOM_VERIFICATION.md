@@ -1,14 +1,13 @@
 # Clean-room acceptance — 2026-12-16
 
 This records a fresh-environment installation and end-to-end test of the public
-worker on **8 × Ascend 910A (32 GiB HBM/card)**, CANN 9.1.0, running on
-`bms-c60a-0002.novalocal`. It is a single-session functional check, not a
+worker on an **8-card Ascend 910A host (32 GiB HBM/card)**, using a dual-card
+instance, CANN 9.1.0. It is a single-session functional check, not a
 multi-user benchmark or an SLA.
 
 ## Clean environment
 
-- New virtual environment created **without** system site packages:
-  `/root/miniconda3/envs/h3/bin/python3.11 -m venv /data/qwen-clean-room/venv`
+- New virtual environment created **without** system site packages
   (`include-system-site-packages = false`).
 - Installed the Ascend vendor PyTorch pair explicitly, then the repository
   requirements:
@@ -21,21 +20,21 @@ multi-user benchmark or an SLA.
   torchvision 0.22.1, attrs 26.1.0, decorator 5.3.1, psutil 7.2.2.
 - `python tools/verify_dependencies.py`: verified the three diffusers Qwen21
   pipeline/transformer/VAE files against the pinned SHA256 values.
-- `python -m unittest discover -s tests -v`: **8 tests passed** (contract tests
-  plus the CPU chunked-SDPA comparison).
+- `python -m unittest discover -s tests -v`: **14 tests passed** (contract tests
+  and the CPU chunked-SDPA comparisons).
 - Tested public source: commit `7a37338` (which includes the runtime
   dependency pins from `31de150` and the SDPA patch below).
 
 ## Worker configuration
 
-The worker process was launched from the public repository with:
-`QWEN_GPU=6`, `QWEN_GPU_TE=7`, `QWEN_PORT=18780`, `QWEN_BIND=127.0.0.1`,
-`QWEN_MODEL=/data/h3-image/Qwen-Image-2.1-ms`,
+The worker process was launched from the public repository with a dual-card
+instance on the 8-card host: `QWEN_GPU=6`, `QWEN_GPU_TE=7` (1 card DiT + 1 card
+text/vision encoder; VAE on CPU), `QWEN_PORT=18780`, `QWEN_BIND=127.0.0.1`,
 `QWEN_BUCKETS=32,64,96,128`, `QWEN_PREWARM=1`, `QWEN_EDIT_WARM=1`,
 `QWEN_CPU_THREADS=48`, `QWEN_CACHE=taylorseer`,
 `ACL_OP_COMPILER_CACHE_MODE=enable`.
-The pretrained weights were pre-existing local data, not downloaded by this
-repository.
+`QWEN_MODEL` pointed to pre-existing local Qwen-Image 2.1 weights, not downloaded
+or distributed by this repository.
 
 Prewarm completed and `/health` returned `ready: true`. Observed prewarm
 durations: bucket 32 = 61.4 s, bucket 64 = 48.4 s, bucket 96 = 46.4 s,
@@ -81,3 +80,8 @@ second NPU, VAE on CPU) was re-tested. The single-card CPU-encoder fallback was
 not re-run here, and no visual-quality review was performed. The run was
 conducted while other NPU workers were active on the host, so timings are not
 production capacity guarantees.
+
+After the initial acceptance, `worker/sdpa_patch.py` was hardened for edge
+semantics (CPU dispatch preserved, all-masked rows, causal+mask combination,
+GQA/head mismatch, differing value dimension, fp32 score accumulation) with
+additional CPU tests in `tests/test_sdpa_patch.py`.
